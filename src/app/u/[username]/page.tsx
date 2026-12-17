@@ -23,30 +23,54 @@ import { ApiResponse } from '../../../types/ApiResponse';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { messageSchema } from '../../../schemas/messageSchema';
-import { useCompletion } from '@ai-sdk/react';
+import { useObject } from '@ai-sdk/react';
+import { suggestMessagesSchema } from '../../../schemas/suggestMessagesSchema';
 
-const specialChar = '||';
+const initialSuggestions = [
+  "What's your favorite movie?",
+  'Do you have any pets?',
+  "What's your dream job?",
+];
 
-const parseStringMessages = (messageString: string): string[] => {
-  return messageString.split(specialChar);
-};
-
-const initialMessageString =
-  "What's your favorite movie?||Do you have any pets?||What's your dream job?";
+const GENERIC_SUGGEST_ERROR = 'Something went wrong. Please try again.';
 
 export default function SendMessage() {
   const params = useParams<{ username: string }>();
   const username = params.username;
 
+  const [suggestError, setSuggestError] = useState<string | null>(null);
+
   const {
-    complete,
-    completion,
+    object,
+    submit,
     isLoading: isSuggestLoading,
-    error,
-  } = useCompletion({
+  } = useObject({
     api: '/api/suggest-messages',
-    initialCompletion: initialMessageString,
+    schema: suggestMessagesSchema,
+    // Request failed: 429 (body = our plain-text message) or network error
+    onError: (err) => {
+      console.error('Suggest request failed:', err);
+      const msg = err.message?.trim();
+      setSuggestError(
+        msg && msg.length < 200 && !msg.startsWith('<')
+          ? msg
+          : GENERIC_SUGGEST_ERROR
+      );
+    },
+    // Stream finished: error here means the final JSON failed the schema
+    // (e.g. Gemini timed out mid-stream)
+    onFinish: ({ error }) => {
+      if (error) {
+        console.error('Suggestions failed validation:', error);
+        setSuggestError("Couldn't generate suggestions. Please try again.");
+      }
+    },
   });
+
+  // Partial while streaming: last item may be undefined or half-written
+  const suggestions = (object?.suggestions ?? initialSuggestions).filter(
+    (s): s is string => typeof s === 'string' && s.trim().length > 0
+  );
 
   const form = useForm<z.infer<typeof messageSchema>>({
     resolver: zodResolver(messageSchema),
@@ -86,13 +110,9 @@ export default function SendMessage() {
     }
   };
 
-  const fetchSuggestedMessages = async () => {
-    try {
-      complete('');
-    } catch (error) {
-      console.error('Error fetching messages:', error);
-      // Handle error appropriately
-    }
+  const fetchSuggestedMessages = () => {
+    setSuggestError(null);
+    submit({}); // Layer 3: submit({ username, vibe })
   };
 
   return (
@@ -141,7 +161,14 @@ export default function SendMessage() {
             className="my-4"
             disabled={isSuggestLoading}
           >
-            Suggest Messages
+            {isSuggestLoading ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Suggesting...
+              </>
+            ) : (
+              'Suggest Messages'
+            )}
           </Button>
           <p>Click on any message below to select it.</p>
         </div>
@@ -150,10 +177,10 @@ export default function SendMessage() {
             <h3 className="text-xl font-semibold">Messages</h3>
           </CardHeader>
           <CardContent className="flex flex-col space-y-4">
-            {error ? (
-              <p className="text-red-500">{error.message}</p>
+            {suggestError ? (
+              <p className="text-red-500">{suggestError}</p>
             ) : (
-              parseStringMessages(completion).map((message, index) => (
+              suggestions.map((message, index) => (
                 <Button
                   key={index}
                   variant="outline"
