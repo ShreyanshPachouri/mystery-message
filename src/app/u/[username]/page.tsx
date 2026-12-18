@@ -24,7 +24,11 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { messageSchema } from '../../../schemas/messageSchema';
 import { useObject } from '@ai-sdk/react';
-import { suggestMessagesSchema } from '../../../schemas/suggestMessagesSchema';
+import {
+  suggestMessagesSchema,
+  VIBES,
+  type Vibe,
+} from '../../../schemas/suggestMessagesSchema';
 
 const initialSuggestions = [
   "What's your favorite movie?",
@@ -39,6 +43,7 @@ export default function SendMessage() {
   const username = params.username;
 
   const [suggestError, setSuggestError] = useState<string | null>(null);
+  const [vibe, setVibe] = useState<Vibe>('friendly');
 
   const {
     object,
@@ -112,7 +117,7 @@ export default function SendMessage() {
 
   const fetchSuggestedMessages = () => {
     setSuggestError(null);
-    submit({}); // Layer 3: submit({ username, vibe })
+    submit({ username, vibe });
   };
 
   return (
@@ -170,7 +175,23 @@ export default function SendMessage() {
               'Suggest Messages'
             )}
           </Button>
+                  <div className="space-y-2">
+          <div className="flex flex-wrap gap-2">
+            {VIBES.map((v) => (
+              <Button
+                key={v}
+                type="button"
+                size="sm"
+                variant={vibe === v ? 'default' : 'outline'}
+                onClick={() => setVibe(v)}
+                disabled={isSuggestLoading}
+              >
+                {v.charAt(0).toUpperCase() + v.slice(1)}
+              </Button>
+            ))}
+          </div>
           <p>Click on any message below to select it.</p>
+        </div>
         </div>
         <Card>
           <CardHeader>
