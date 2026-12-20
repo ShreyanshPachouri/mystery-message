@@ -3,8 +3,24 @@ import dbConnect from "@/src/lib/dbConnect";
 import { Message } from "../../../model/user"
 import { sendMessageRequestSchema } from "@/src/schemas/messageSchema";
 import { moderateMessage } from "@/src/lib/moderation";
+import { sendRatelimit, getClientIp } from "@/src/lib/ratelimit";
 
 export async function POST(req: Request){
+    // 0. Rate limit first: protects the DB lookup and the Gemini call
+    const { success, reset } = await sendRatelimit.limit(getClientIp(req))
+    
+    if (!success) {
+        const retryAfter = Math.max(1, Math.ceil((reset - Date.now()) / 1000))
+        
+        return Response.json(
+            {
+                success: false,
+                message: "You're sending messages too fast. Please wait a minute.",
+            },
+            { status: 429, headers: { "Retry-After": String(retryAfter) } }
+        )
+    }
+
     // 1. Parse + validate the body (free check, before DB or Gemini)
     let body: unknown;
     try {
