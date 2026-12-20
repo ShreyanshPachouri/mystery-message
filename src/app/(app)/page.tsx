@@ -69,15 +69,6 @@ export default function Home() {
                 Create your link
               </Button>
             </Link>
-            <Link href="/sign-in">
-              <Button
-                size="lg"
-                variant="outline"
-                className="w-full sm:w-auto bg-transparent text-white border-white hover:bg-white/10 hover:text-white"
-              >
-                Sign in
-              </Button>
-            </Link>
           </div>
         </section>
 
